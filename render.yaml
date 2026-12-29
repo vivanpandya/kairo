@@ -23,8 +23,30 @@ services:
         value: kairo:prod
       - key: JWT_SECRET
         generateValue: true
+      - key: AUTH_FLOW
+        value: verified
       - key: SESSION_TTL_HOURS
         value: 12
+      - key: SESSION_IDLE_MINUTES
+        value: 30
+      - key: ADMIN_IDLE_MINUTES
+        value: 15
+      - key: MAX_ACTIVE_SESSIONS_PER_USER
+        value: 5
+      - key: WEBAUTHN_RP_NAME
+        value: Kairo
+      - key: WEBAUTHN_RP_ID
+        sync: false
+      - key: WEBAUTHN_ORIGIN
+        sync: false
+      - key: MAIL_TRANSPORT
+        value: webhook
+      - key: MAIL_FROM
+        sync: false
+      - key: MAIL_WEBHOOK_URL
+        sync: false
+      - key: MAIL_API_KEY
+        sync: false
       - key: AI_PROVIDER
         value: gemini
       - key: GEMINI_API_KEY
