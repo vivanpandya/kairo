@@ -49,6 +49,9 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  console.error('Gemini smoke check error:', err instanceof Error ? err.message : err);
+  console.error(
+    'Gemini smoke check error. Check configuration and service availability.',
+    typeof err,
+  );
   process.exit(1);
 });

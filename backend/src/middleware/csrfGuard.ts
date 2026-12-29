@@ -15,7 +15,7 @@ export function createCsrfGuard(config: AppConfig) {
     }
 
     const origin = req.get('origin');
-    if (!origin || !allowedSet.has(origin.replace(/\/+$/, ''))) {
+    if (!origin || !allowedSet.has(origin)) {
       next(new AppError({ code: 'CSRF_FAILED', statusCode: 403 }));
       return;
     }
@@ -34,7 +34,7 @@ export function createCsrfGuard(config: AppConfig) {
 
     if (hasBody) {
       const contentType = req.get('content-type') ?? '';
-      if (!contentType.toLowerCase().includes('application/json')) {
+      if (contentType.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json') {
         next(new AppError({ code: 'UNSUPPORTED_MEDIA_TYPE', statusCode: 415 }));
         return;
       }

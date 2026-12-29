@@ -10,6 +10,7 @@ import { SessionModel } from './models/Session.js';
 import { TurnModel } from './models/Turn.js';
 import { UserModel } from './models/User.js';
 import { AnalyticsService } from './services/analyticsService.js';
+import { AuditService } from './services/auditService.js';
 import type { AiProvider } from './services/ai/aiProvider.js';
 import { DemoProvider } from './services/ai/demoProvider.js';
 import { GeminiProvider } from './services/ai/geminiProvider.js';
@@ -17,6 +18,7 @@ import { DeterministicTestProvider } from './services/ai/testProvider.js';
 import { AuthService } from './services/authService.js';
 import { ChatService } from './services/chatService.js';
 import { ConversationService } from './services/conversationService.js';
+import { MailService, createMailAdapter } from './services/mailService.js';
 import { RateLimitService } from './services/rateLimitService.js';
 import {
   createSocketEventBus,
@@ -56,17 +58,29 @@ async function main(): Promise<void> {
   const redis = await connectRedis(config.redisUrl, config.redisPrefix, logger);
   const aiProvider = createAiProvider(config);
 
-  const server = http.createServer();
-  const io: KairoSocketServer = new Server(server, {
+  const server = http.createServer({
+    headersTimeout: 15000,
+    requestTimeout: 30000,
+    maxHeaderSize: 16384,
+  });
+  const io: KairoSocketServer = new Server({
     cors: {
       origin: config.allowedOrigins,
       credentials: true,
       methods: ['GET', 'POST'],
     },
+    allowRequest: (req, done) => {
+      const origin = req.headers.origin;
+      done(null, typeof origin === 'string' && config.allowedOrigins.includes(origin));
+    },
+    connectTimeout: 10000,
+    perMessageDeflate: false,
     maxHttpBufferSize: 64 * 1024,
   });
 
   const eventBus = createSocketEventBus(io);
+  const auditService = new AuditService(logger);
+  const mailService = new MailService(config, createMailAdapter(config, logger));
   const rateLimitService = new RateLimitService(redis, config);
   const authService = new AuthService(
     config,
@@ -75,6 +89,8 @@ async function main(): Promise<void> {
     (sessionId) => {
       disconnectSessionSockets(io, sessionId);
     },
+    (userId) => io.in(`user:${userId}`).disconnectSockets(true),
+    { rateLimitService, mailService, auditService },
   );
   const chatService = new ChatService(config, aiProvider, rateLimitService, logger, eventBus);
   const conversationService = new ConversationService({
@@ -105,9 +121,12 @@ async function main(): Promise<void> {
     chatService,
     analyticsService,
     rateLimitService,
+    auditService,
   });
 
+  // Socket.IO captures existing HTTP listeners when attached.
   server.on('request', app);
+  io.attach(server);
 
   const maintenanceWorker = new MaintenanceWorker({
     intervalMs: config.maintenanceIntervalMs,
@@ -155,10 +174,7 @@ async function main(): Promise<void> {
       clearTimeout(forceTimer);
       process.exit(0);
     } catch (err) {
-      logger.error(
-        { err: err instanceof Error ? err.message : String(err) },
-        'Error during shutdown',
-      );
+      logger.error({ errorType: typeof err }, 'Error during shutdown');
       process.exit(1);
     }
   };
@@ -168,6 +184,9 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  console.error('Failed to start Kairo API server:', err instanceof Error ? err.message : err);
+  console.error(
+    'Failed to start Kairo API server. Check configuration and service availability.',
+    typeof err,
+  );
   process.exit(1);
 });

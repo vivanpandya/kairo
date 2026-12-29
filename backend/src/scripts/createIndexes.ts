@@ -24,6 +24,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((err) => {
-  console.error('Index creation failed:', err instanceof Error ? err.message : err);
+  console.error('Index creation failed. Check configuration and service availability.', typeof err);
   process.exit(1);
 });

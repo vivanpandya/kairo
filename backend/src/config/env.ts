@@ -11,6 +11,8 @@ if (process.env.NODE_ENV !== 'test') {
 
 const allowedNodeEnvs = ['development', 'test', 'production'] as const;
 const allowedProviders = ['demo', 'gemini', 'test'] as const;
+const allowedAuthFlows = ['local-demo', 'verified'] as const;
+const allowedMailTransports = ['memory', 'webhook'] as const;
 
 const envSchema = z.object({
   NODE_ENV: z.enum(allowedNodeEnvs).default('development'),
@@ -25,7 +27,21 @@ const envSchema = z.object({
     .regex(/^[a-zA-Z0-9:_-]+$/)
     .default('kairo:dev'),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters long.'),
+  AUTH_FLOW: z.enum(allowedAuthFlows).default('local-demo'),
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(72).default(12),
+  SESSION_IDLE_MINUTES: z.coerce.number().int().min(1).max(720).default(30),
+  ADMIN_IDLE_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
+  MAX_ACTIVE_SESSIONS_PER_USER: z.coerce.number().int().min(1).max(20).default(5),
+  RECENT_AUTH_MINUTES: z.coerce.number().int().min(1).max(60).default(10),
+  EMAIL_VERIFY_TTL_MINUTES: z.coerce.number().int().min(5).max(120).default(30),
+  PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(60).default(15),
+  WEBAUTHN_RP_ID: z.string().min(1).max(253).default('localhost'),
+  WEBAUTHN_RP_NAME: z.string().min(1).max(64).default('Kairo'),
+  WEBAUTHN_ORIGIN: z.string().min(1).default('http://localhost:3000'),
+  MAIL_TRANSPORT: z.enum(allowedMailTransports).default('memory'),
+  MAIL_FROM: z.string().default('no-reply@kairo.local'),
+  MAIL_API_KEY: z.string().default(''),
+  MAIL_WEBHOOK_URL: z.string().default(''),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   AI_PROVIDER: z.enum(allowedProviders).default('demo'),
   GEMINI_API_KEY: z.string().default(''),
@@ -56,8 +72,27 @@ export interface AppConfig {
   redisUrl: string;
   redisPrefix: string;
   jwtSecret: string;
+  authFlow: 'local-demo' | 'verified';
   sessionTtlHours: number;
   sessionTtlMs: number;
+  sessionIdleMinutes: number;
+  sessionIdleMs: number;
+  adminIdleMinutes: number;
+  adminIdleMs: number;
+  maxActiveSessionsPerUser: number;
+  recentAuthMinutes: number;
+  recentAuthMs: number;
+  emailVerifyTtlMinutes: number;
+  emailVerifyTtlMs: number;
+  passwordResetTtlMinutes: number;
+  passwordResetTtlMs: number;
+  webauthnRpId: string;
+  webauthnRpName: string;
+  webauthnOrigin: string;
+  mailTransport: 'memory' | 'webhook';
+  mailFrom: string;
+  mailApiKey: string;
+  mailWebhookUrl: string;
   trustProxyHops: number;
   aiProvider: 'demo' | 'gemini' | 'test';
   geminiApiKey: string;
@@ -98,6 +133,9 @@ function parseOrigins(raw: string, isProduction: boolean): string[] {
     if (isProduction && parsed.protocol !== 'https:') {
       throw new Error(`Production APP_ORIGIN must use HTTPS: ${origin}`);
     }
+    if (parsed.username || parsed.password) {
+      throw new Error('APP_ORIGIN cannot include credentials.');
+    }
     if (parsed.pathname !== '/' || parsed.search || parsed.hash) {
       throw new Error(`APP_ORIGIN must be an origin without path, query, or hash: ${origin}`);
     }
@@ -130,6 +168,15 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
   validateUriProtocol(data.REDIS_URL, ['redis', 'rediss'], 'REDIS_URL');
   const allowedOrigins = parseOrigins(data.APP_ORIGIN, isProduction);
 
+  const webauthnParsed = new URL(data.WEBAUTHN_ORIGIN);
+  if (webauthnParsed.username || webauthnParsed.password) {
+    throw new Error('WEBAUTHN_ORIGIN cannot include credentials.');
+  }
+  if (isProduction && webauthnParsed.protocol !== 'https:') {
+    throw new Error('Production WEBAUTHN_ORIGIN must use HTTPS.');
+  }
+  const webauthnOrigin = webauthnParsed.origin;
+
   if (data.AI_FIRST_TEXT_TIMEOUT_MS >= data.AI_DEADLINE_MS) {
     throw new Error('AI_FIRST_TEXT_TIMEOUT_MS must be less than AI_DEADLINE_MS.');
   }
@@ -138,6 +185,24 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error(
       'Production mode requires AI_PROVIDER=gemini. Demo and test modes are rejected.',
     );
+  }
+
+  if (isProduction && data.AUTH_FLOW !== 'verified') {
+    throw new Error('Production mode requires AUTH_FLOW=verified.');
+  }
+
+  if (isProduction && data.MAIL_TRANSPORT === 'memory') {
+    throw new Error('Production mode cannot use MAIL_TRANSPORT=memory.');
+  }
+
+  if (data.MAIL_TRANSPORT === 'webhook') {
+    if (!data.MAIL_WEBHOOK_URL || !data.MAIL_API_KEY) {
+      throw new Error('MAIL_WEBHOOK_URL and MAIL_API_KEY are required for webhook mail transport.');
+    }
+    const mailUrl = new URL(data.MAIL_WEBHOOK_URL);
+    if (isProduction && mailUrl.protocol !== 'https:') {
+      throw new Error('Production MAIL_WEBHOOK_URL must use HTTPS.');
+    }
   }
 
   if (data.AI_PROVIDER === 'gemini' && data.GEMINI_API_KEY.trim().length === 0) {
@@ -158,8 +223,27 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     redisUrl: data.REDIS_URL,
     redisPrefix: data.REDIS_PREFIX,
     jwtSecret: data.JWT_SECRET,
+    authFlow: data.AUTH_FLOW,
     sessionTtlHours: data.SESSION_TTL_HOURS,
     sessionTtlMs: data.SESSION_TTL_HOURS * 60 * 60 * 1000,
+    sessionIdleMinutes: data.SESSION_IDLE_MINUTES,
+    sessionIdleMs: data.SESSION_IDLE_MINUTES * 60 * 1000,
+    adminIdleMinutes: data.ADMIN_IDLE_MINUTES,
+    adminIdleMs: data.ADMIN_IDLE_MINUTES * 60 * 1000,
+    maxActiveSessionsPerUser: data.MAX_ACTIVE_SESSIONS_PER_USER,
+    recentAuthMinutes: data.RECENT_AUTH_MINUTES,
+    recentAuthMs: data.RECENT_AUTH_MINUTES * 60 * 1000,
+    emailVerifyTtlMinutes: data.EMAIL_VERIFY_TTL_MINUTES,
+    emailVerifyTtlMs: data.EMAIL_VERIFY_TTL_MINUTES * 60 * 1000,
+    passwordResetTtlMinutes: data.PASSWORD_RESET_TTL_MINUTES,
+    passwordResetTtlMs: data.PASSWORD_RESET_TTL_MINUTES * 60 * 1000,
+    webauthnRpId: data.WEBAUTHN_RP_ID,
+    webauthnRpName: data.WEBAUTHN_RP_NAME,
+    webauthnOrigin,
+    mailTransport: data.MAIL_TRANSPORT,
+    mailFrom: data.MAIL_FROM,
+    mailApiKey: data.MAIL_API_KEY,
+    mailWebhookUrl: data.MAIL_WEBHOOK_URL,
     trustProxyHops: data.TRUST_PROXY_HOPS,
     aiProvider: data.AI_PROVIDER,
     geminiApiKey: data.GEMINI_API_KEY,

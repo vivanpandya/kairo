@@ -30,6 +30,7 @@
     "typecheck": "npm run build:shared && npm run typecheck -w @kairo/shared && npm run typecheck -w @kairo/backend && npm run typecheck -w @kairo/frontend",
     "test:unit": "npm run build:shared && vitest run --project unit-shared --project unit-backend --project unit-frontend",
     "test:integration": "npm run build:shared && vitest run --project integration",
+    "test:security": "npm run build:shared && vitest run tests/unit/backend/security.test.ts tests/unit/frontend/security.test.tsx tests/integration/http/security.test.ts tests/integration/socket/security.test.ts",
     "test:coverage": "npm run build:shared && vitest run --project unit-shared --project unit-backend --project unit-frontend --project integration --coverage",
     "test": "npm run test:unit && npm run test:integration",
     "test:e2e": "playwright test --project=chromium-desktop --project=mobile-chrome",

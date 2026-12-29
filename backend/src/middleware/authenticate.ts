@@ -12,7 +12,9 @@ export function createAuthenticateMiddleware(authService: AuthService, config: A
         next(new AppError({ code: 'UNAUTHENTICATED', statusCode: 401 }));
         return;
       }
-      req.auth = await authService.verifyToken(token);
+      // Only deliberate user mutations extend idle expiry — GET polling/auth checks do not.
+      const touchActivity = req.method.toUpperCase() !== 'GET' && !req.path.endsWith('/logout');
+      req.auth = await authService.verifyToken(token, { touchActivity });
       next();
     } catch (error) {
       next(error);

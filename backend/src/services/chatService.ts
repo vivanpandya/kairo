@@ -365,7 +365,7 @@ export class ChatService {
       this.logger.error(
         {
           turnId: handle.turnId,
-          err: err instanceof Error ? err.message : String(err),
+          errorType: typeof err,
         },
         'Unhandled error in supervised generation task',
       );
@@ -576,7 +576,7 @@ export class ChatService {
     } catch (error) {
       if (!handle.deleted) {
         this.logger.warn(
-          { turnId: handle.turnId, err: error instanceof Error ? error.message : String(error) },
+          { turnId: handle.turnId, errorType: typeof error },
           'Generation task failed unexpectedly',
         );
         await this.settleTurn({
@@ -728,7 +728,7 @@ export class ChatService {
     this.logger.error(
       {
         turnId: params.turnId.toHexString(),
-        err: lastError instanceof Error ? lastError.message : String(lastError),
+        errorType: typeof lastError,
       },
       'Failed to persist final turn after retries',
     );

@@ -8,7 +8,7 @@ import { useSession } from '@/features/auth/AuthProvider';
 import { WorkspaceProvider } from '@/features/chat/WorkspaceProvider';
 
 export default function WorkspaceLayout({ children }: { children: ReactNode }) {
-  const { status } = useSession();
+  const { status, user } = useSession();
   const router = useRouter();
 
   useEffect(() => {
@@ -29,7 +29,7 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <WorkspaceProvider>
+    <WorkspaceProvider key={user?.id}>
       <AppShell>{children}</AppShell>
     </WorkspaceProvider>
   );

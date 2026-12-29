@@ -19,6 +19,7 @@ export async function connectRedis(
 ): Promise<RedisStore> {
   const client: KairoRedisClient = createClient({
     url,
+    disableOfflineQueue: true,
     socket: {
       connectTimeout: 5000,
       reconnectStrategy: (retries) => Math.min(retries * 200, 3000),
@@ -26,7 +27,7 @@ export async function connectRedis(
   });
 
   client.on('error', (err) => {
-    logger.warn({ err: err.message }, 'Redis client error');
+    logger.warn({ errorType: typeof err }, 'Redis client error');
   });
 
   await client.connect();

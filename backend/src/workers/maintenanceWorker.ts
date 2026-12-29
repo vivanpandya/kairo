@@ -105,10 +105,7 @@ export class MaintenanceWorker {
     this.stopped = false;
     // Run an initial sweep quickly, then schedule non-overlapping ticks.
     void this.runOnce().catch((err) => {
-      this.options.logger.warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'Initial maintenance sweep failed',
-      );
+      this.options.logger.warn({ errorType: typeof err }, 'Initial maintenance sweep failed');
     });
 
     const scheduleNext = () => {
@@ -117,10 +114,7 @@ export class MaintenanceWorker {
         try {
           await this.runOnce();
         } catch (err) {
-          this.options.logger.warn(
-            { err: err instanceof Error ? err.message : String(err) },
-            'Scheduled maintenance sweep failed',
-          );
+          this.options.logger.warn({ errorType: typeof err }, 'Scheduled maintenance sweep failed');
         } finally {
           scheduleNext();
         }

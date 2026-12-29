@@ -1,6 +1,12 @@
 'use client';
 
-import type { AiRuntimeMode, AuthSessionDto, PreferencesDto, PublicUserDto } from '@kairo/shared';
+import type {
+  AiRuntimeMode,
+  AuthSessionDto,
+  LoginMfaChallengeDto,
+  PreferencesDto,
+  PublicUserDto,
+} from '@kairo/shared';
 import {
   createContext,
   useCallback,
@@ -13,12 +19,15 @@ import {
 } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  continueCurrentSession,
+  fetchAuthConfig,
   fetchCurrentSession,
   loginAccount,
   logoutAccount,
   patchPreferences,
   registerAccount,
 } from '@/services/authApi';
+import { useToast } from '@/components/ui/Toast';
 import { setUnauthorizedHandler } from '@/services/httpClient';
 
 const AUTH_CHANNEL_NAME = 'kairo-auth-events';
@@ -28,15 +37,24 @@ interface AuthContextValue {
   user: PublicUserDto | null;
   aiMode: AiRuntimeMode;
   aiModel: string;
+  authFlow: 'local-demo' | 'verified';
   sessionExpiresAt: string | null;
+  idleExpiresAt: string | null;
+  mfaVerified: boolean;
+  restrictedRecovery: boolean;
   refreshSession: () => Promise<AuthSessionDto | null>;
+  continueSession: () => Promise<void>;
   register: (input: {
     displayName: string;
     email: string;
     password: string;
   }) => Promise<AuthSessionDto>;
-  login: (input: { email: string; password: string }) => Promise<AuthSessionDto>;
-  logout: () => Promise<void>;
+  login: (input: {
+    email: string;
+    password: string;
+  }) => Promise<AuthSessionDto | LoginMfaChallengeDto>;
+  completeSession: (session: AuthSessionDto) => void;
+  logout: (everywhere?: boolean) => Promise<void>;
   updatePreferences: (patch: Partial<PreferencesDto>) => Promise<PreferencesDto>;
   applyThemeLocally: (prefs: Pick<PreferencesDto, 'theme' | 'reduceMotion'>) => void;
 }
@@ -58,41 +76,78 @@ function applyDocumentPreferences(prefs: Pick<PreferencesDto, 'theme' | 'reduceM
   }
 }
 
+export function isMfaChallenge(
+  result: AuthSessionDto | LoginMfaChallengeDto,
+): result is LoginMfaChallengeDto {
+  return 'mfaRequired' in result && result.mfaRequired === true;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const { showToast } = useToast();
   const [status, setStatus] = useState<'loading' | 'authenticated' | 'unauthenticated'>('loading');
   const [user, setUser] = useState<PublicUserDto | null>(null);
   const [aiMode, setAiMode] = useState<AiRuntimeMode>('demo');
   const [aiModel, setAiModel] = useState<string>('kairo-demo-local');
+  const [authFlow, setAuthFlow] = useState<'local-demo' | 'verified'>('local-demo');
   const [sessionExpiresAt, setSessionExpiresAt] = useState<string | null>(null);
+  const [idleExpiresAt, setIdleExpiresAt] = useState<string | null>(null);
+  const [mfaVerified, setMfaVerified] = useState(false);
+  const [restrictedRecovery, setRestrictedRecovery] = useState(false);
   const redirectInFlightRef = useRef(false);
+  const sessionEpoch = useRef(0);
 
   const clearClientSession = useCallback(() => {
+    sessionEpoch.current += 1;
     setUser(null);
     setSessionExpiresAt(null);
+    setIdleExpiresAt(null);
+    setMfaVerified(false);
+    setRestrictedRecovery(false);
     setStatus('unauthenticated');
   }, []);
 
   const applySession = useCallback((session: AuthSessionDto) => {
+    sessionEpoch.current += 1;
     redirectInFlightRef.current = false;
     setUser(session.user);
     setAiMode(session.aiMode);
     setAiModel(session.aiModel);
+    setAuthFlow(session.authFlow);
     setSessionExpiresAt(session.sessionExpiresAt);
+    setIdleExpiresAt(session.idleExpiresAt);
+    setMfaVerified(session.mfaVerified);
+    setRestrictedRecovery(session.restrictedRecovery);
     setStatus('authenticated');
     applyDocumentPreferences(session.user.preferences);
   }, []);
 
   const refreshSession = useCallback(async (): Promise<AuthSessionDto | null> => {
+    const epoch = ++sessionEpoch.current;
     try {
       const session = await fetchCurrentSession();
+      if (epoch !== sessionEpoch.current) return null;
       applySession(session);
       return session;
     } catch {
-      clearClientSession();
+      if (epoch === sessionEpoch.current) {
+        clearClientSession();
+        void fetchAuthConfig()
+          .then((cfg) => {
+            if (epoch === sessionEpoch.current) setAuthFlow(cfg.authFlow);
+          })
+          .catch(() => {
+            // Keep default local-demo fallback if backend is unreachable.
+          });
+      }
       return null;
     }
   }, [applySession, clearClientSession]);
+
+  const continueSession = useCallback(async () => {
+    const session = await continueCurrentSession();
+    applySession(session);
+  }, [applySession]);
 
   useEffect(() => {
     void refreshSession();
@@ -118,6 +173,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearClientSession();
         router.replace('/login');
       } else if (event.data?.type === 'login') {
+        sessionEpoch.current += 1;
+        setStatus('loading');
+        setUser(null);
         void refreshSession();
       }
     };
@@ -126,38 +184,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [clearClientSession, refreshSession, router]);
 
+  const broadcastLogin = useCallback(() => {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
+      channel.postMessage({ type: 'login' });
+      channel.close();
+    }
+  }, []);
+
+  const completeSession = useCallback(
+    (session: AuthSessionDto) => {
+      applySession(session);
+      broadcastLogin();
+    },
+    [applySession, broadcastLogin],
+  );
+
   const register = useCallback(
     async (input: { displayName: string; email: string; password: string }) => {
       const session = await registerAccount(input);
       applySession(session);
-      if (typeof BroadcastChannel !== 'undefined') {
-        const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
-        channel.postMessage({ type: 'login' });
-        channel.close();
-      }
+      broadcastLogin();
       return session;
     },
-    [applySession],
+    [applySession, broadcastLogin],
   );
 
   const login = useCallback(
     async (input: { email: string; password: string }) => {
-      const session = await loginAccount(input);
-      applySession(session);
-      if (typeof BroadcastChannel !== 'undefined') {
-        const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
-        channel.postMessage({ type: 'login' });
-        channel.close();
+      const result = await loginAccount(input);
+      if (!isMfaChallenge(result)) {
+        applySession(result);
+        broadcastLogin();
       }
-      return session;
+      return result;
     },
-    [applySession],
+    [applySession, broadcastLogin],
   );
 
-  const logout = useCallback(async () => {
-    try {
-      await logoutAccount();
-    } finally {
+  const logout = useCallback(
+    async (everywhere = false) => {
+      try {
+        await logoutAccount(everywhere);
+      } catch {
+        showToast('Sign out could not be confirmed. Check your connection and try again.', 'error');
+        return;
+      }
       clearClientSession();
       if (typeof BroadcastChannel !== 'undefined') {
         const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
@@ -165,12 +237,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         channel.close();
       }
       router.replace('/login');
-    }
-  }, [clearClientSession, router]);
+    },
+    [clearClientSession, router, showToast],
+  );
 
   const updatePreferences = useCallback(
     async (patch: Partial<PreferencesDto>): Promise<PreferencesDto> => {
+      const epoch = sessionEpoch.current;
       const result = await patchPreferences(patch);
+      if (epoch !== sessionEpoch.current) return result.preferences;
       setUser((prev) => (prev ? { ...prev, preferences: result.preferences } : prev));
       applyDocumentPreferences(result.preferences);
       return result.preferences;
@@ -188,10 +263,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       aiMode,
       aiModel,
+      authFlow,
       sessionExpiresAt,
+      idleExpiresAt,
+      mfaVerified,
+      restrictedRecovery,
       refreshSession,
+      continueSession,
       register,
       login,
+      completeSession,
       logout,
       updatePreferences,
       applyThemeLocally,
@@ -201,10 +282,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       aiMode,
       aiModel,
+      authFlow,
       sessionExpiresAt,
+      idleExpiresAt,
+      mfaVerified,
+      restrictedRecovery,
       refreshSession,
+      continueSession,
       register,
       login,
+      completeSession,
       logout,
       updatePreferences,
       applyThemeLocally,

@@ -14,6 +14,7 @@
   "dependencies": {
     "@google/genai": "^3.12.0",
     "@kairo/shared": "1.0.0",
+    "@simplewebauthn/server": "^14.2.1",
     "argon2": "^0.45.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

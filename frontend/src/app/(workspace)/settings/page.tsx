@@ -12,11 +12,13 @@ import {
 import { ArrowLeft, Check, Loader2, LogOut, Monitor, Moon, PanelLeft, Sun } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Button } from '@/components/ui/Button';
 import { KairoHalo } from '@/components/ui/KairoHalo';
 import { useToast } from '@/components/ui/Toast';
 import { useSession } from '@/features/auth/AuthProvider';
 import { useWorkspace } from '@/features/chat/WorkspaceProvider';
+import { SecurityPanel } from '@/features/settings/SecurityPanel';
 import { ApiClientError } from '@/services/httpClient';
 
 const THEME_OPTIONS: { value: ThemePreference; label: string; icon: typeof Moon }[] = [
@@ -36,6 +38,20 @@ export default function SettingsPage() {
     defaultMode: 'professional',
     reduceMotion: false,
   };
+
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function signOutEverywhere() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await logout(true);
+    } finally {
+      setSigningOut(false);
+      setConfirmAll(false);
+    }
+  }
 
   const [theme, setTheme] = useState<ThemePreference>(savedPrefs.theme);
   const [assistantName, setAssistantName] = useState(savedPrefs.assistantName);
@@ -257,6 +273,8 @@ export default function SettingsPage() {
               </div>
             </section>
 
+            <SecurityPanel />
+
             <section className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--panel)] p-5">
               <div className="min-w-0">
                 <p className="text-sm font-medium text-[var(--text-main)]">Account</p>
@@ -267,6 +285,26 @@ export default function SettingsPage() {
                 Sign out
               </Button>
             </section>
+            <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--panel)] p-5">
+              <div>
+                <h2 className="text-sm font-medium">Session security</h2>
+                <p className="text-sm text-[var(--text-secondary)]">
+                  End all active sessions, including this one.
+                </p>
+              </div>
+              <Button variant="secondary" onClick={() => setConfirmAll(true)}>
+                Sign out everywhere
+              </Button>
+            </section>
+            <ConfirmDialog
+              open={confirmAll}
+              title="Sign out on every device?"
+              description="You will need to sign in again. Unsaved drafts on your devices may be lost."
+              confirmLabel="Sign out everywhere"
+              isPending={signingOut}
+              onConfirm={() => void signOutEverywhere()}
+              onCancel={() => !signingOut && setConfirmAll(false)}
+            />
           </div>
 
           {/* Live Preview */}

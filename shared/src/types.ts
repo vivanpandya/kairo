@@ -24,6 +24,9 @@ export interface PublicUserDto {
   displayName: string;
   email: string;
   role: UserRole;
+  emailVerified: boolean;
+  mfaEnabled: boolean;
+  mfaRecoveryRequired: boolean;
   preferences: PreferencesDto;
   createdAt: string;
 }
@@ -32,7 +35,47 @@ export interface AuthSessionDto {
   user: PublicUserDto;
   aiMode: AiRuntimeMode;
   aiModel: string;
+  authFlow: 'local-demo' | 'verified';
   sessionExpiresAt: string;
+  idleExpiresAt: string;
+  mfaVerified: boolean;
+  restrictedRecovery: boolean;
+}
+
+export interface SessionDto {
+  handle: string;
+  isCurrent: boolean;
+  mfaVerified: boolean;
+  restrictedRecovery: boolean;
+  userAgentLabel: string;
+  createdAt: string;
+  lastActiveAt: string;
+  expiresAt: string;
+}
+
+export interface PasskeyDto {
+  handle: string;
+  label: string;
+  deviceType: string;
+  backedUp: boolean;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface LoginMfaChallengeDto {
+  mfaRequired: true;
+  challengeId: string;
+  expiresAt: string;
+  options: Record<string, unknown>;
+}
+
+export interface RecoveryCodesDto {
+  codes: string[];
+  generatedAt: string;
+}
+
+export interface GenericMessageDto {
+  message: string;
 }
 
 export interface SocketTicketDto {
@@ -234,6 +277,18 @@ export function getSafeErrorCopy(code: ErrorCode, retryAfterSeconds?: number | n
       return 'A required service is temporarily unavailable. Please try again shortly.';
     case 'INVALID_TICKET':
       return 'Realtime session ticket expired. Reconnecting…';
+    case 'MFA_REQUIRED':
+      return 'Complete passkey verification to continue.';
+    case 'RECENT_AUTH_REQUIRED':
+      return 'Confirm your identity again before making this security change.';
+    case 'INVALID_TOKEN':
+      return 'This link or code is invalid or has expired. Request a new one.';
+    case 'COMMON_PASSWORD':
+      return 'Choose a less common passphrase that is harder to guess.';
+    case 'FACTOR_RETENTION':
+      return 'Administrators must keep at least one active passkey enrolled.';
+    case 'SESSION_IDLE_EXPIRED':
+      return 'Your session expired due to inactivity. Please sign in again.';
     case 'PAYLOAD_TOO_LARGE':
       return 'The request is too large. Shorten your message and try again.';
     case 'UNSUPPORTED_MEDIA_TYPE':

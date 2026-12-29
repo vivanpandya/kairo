@@ -65,7 +65,7 @@ describe('HTTP API integration', () => {
     redis = await connectRedis(config.redisUrl, config.redisPrefix, logger);
 
     server = http.createServer();
-    io = new Server(server, { cors: { origin: config.allowedOrigins, credentials: true } });
+    io = new Server({ cors: { origin: config.allowedOrigins, credentials: true } });
     const eventBus = createSocketEventBus(io);
     const rateLimitService = new RateLimitService(redis, config);
     const authService = new AuthService(config, 'test', 'kairo-test-deterministic', (sid) =>
@@ -92,6 +92,7 @@ describe('HTTP API integration', () => {
     });
     server.on('request', app);
 
+    io.attach(server);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const addr = server.address() as { port: number };
     baseUrl = `http://127.0.0.1:${addr.port}`;
@@ -117,6 +118,34 @@ describe('HTTP API integration', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await redis.close();
     await disconnectMongo(createLogger('silent'));
+  });
+
+  it('revokes all of the caller’s sessions while preserving another account', async () => {
+    const first = request.agent(baseUrl);
+    const second = request.agent(baseUrl);
+    const other = request.agent(baseUrl);
+    const headers = { Origin: ORIGIN, 'X-Kairo-Client': CLIENT_HEADER };
+    const credentials = { email: 'local-a@example.com', password: 'synthetic local account A' };
+    await first
+      .post('/api/v1/auth/register')
+      .set(headers)
+      .send({ ...credentials, displayName: 'Local A' })
+      .expect(201);
+    await second.post('/api/v1/auth/login').set(headers).send(credentials).expect(200);
+    await other
+      .post('/api/v1/auth/register')
+      .set(headers)
+      .send({
+        displayName: 'Local B',
+        email: 'local-b@example.com',
+        password: 'synthetic local account B',
+      })
+      .expect(201);
+    await request(baseUrl).post('/api/v1/auth/logout-all').set(headers).expect(401);
+    await first.post('/api/v1/auth/logout-all').set(headers).expect(204);
+    await first.get('/api/v1/auth/me').expect(401);
+    await second.get('/api/v1/auth/me').expect(401);
+    await other.get('/api/v1/auth/me').expect(200);
   });
 
   it('reports live and ready health endpoints without auth', async () => {
@@ -164,7 +193,7 @@ describe('HTTP API integration', () => {
       .send({
         displayName: 'Alice',
         email: 'Alice@Example.com',
-        password: 'correct horse battery staple',
+        password: 'amber harbor lantern kettle',
       });
     expect(regAlice.status).toBe(201);
     expect(regAlice.body.data.user.email).toBe('alice@example.com');

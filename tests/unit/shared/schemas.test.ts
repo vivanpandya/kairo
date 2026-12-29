@@ -39,7 +39,7 @@ describe('@kairo/shared helpers and schemas', () => {
   });
 
   it('preserves spaces in passphrases without trimming or truncating', () => {
-    const passphrase = '  correct horse battery staple  ';
+    const passphrase = '  amber harbor lantern kettle  ';
     const parsed = passwordSchema.safeParse(passphrase);
     expect(parsed.success).toBe(true);
     if (parsed.success) {

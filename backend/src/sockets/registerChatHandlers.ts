@@ -79,13 +79,13 @@ export function registerChatHandlers(options: {
   io.use(async (socket, next) => {
     try {
       const origin = socket.handshake.headers.origin;
-      if (origin && !allowedOrigins.has(origin.replace(/\/+$/, ''))) {
+      if (!origin || !allowedOrigins.has(origin)) {
         next(new Error('FORBIDDEN_ORIGIN'));
         return;
       }
 
       const rawTicket = (socket.handshake.auth as { ticket?: unknown } | undefined)?.ticket;
-      if (typeof rawTicket !== 'string') {
+      if (typeof rawTicket !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(rawTicket)) {
         next(new Error('INVALID_TICKET'));
         return;
       }
@@ -102,10 +102,7 @@ export function registerChatHandlers(options: {
       socket.data.sessionExpiresAt = principal.sessionExpiresAt;
       next();
     } catch (err) {
-      logger.warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        'Socket authentication rejected',
-      );
+      logger.warn({ errorType: typeof err }, 'Socket authentication rejected');
       next(new Error('UNAUTHENTICATED'));
     }
   });
@@ -131,8 +128,29 @@ export function registerChatHandlers(options: {
         clearTimeout(expiryTimer);
       });
 
+      // Recheck idle sockets too. A revoked session must not keep receiving events.
+      let checkingSession = false;
+      const recheck = setInterval(async () => {
+        if (checkingSession) return;
+        checkingSession = true;
+        try {
+          await authService.verifySession(userId, sessionId);
+        } catch {
+          socket.disconnect(true);
+        } finally {
+          checkingSession = false;
+        }
+      }, 60000);
+      recheck.unref();
+      socket.once('disconnect', () => clearInterval(recheck));
+
       const ensureActiveSession = async () => {
-        await authService.verifySession(userId, sessionId);
+        try {
+          await authService.verifySession(userId, sessionId);
+        } catch (error) {
+          socket.disconnect(true);
+          throw error;
+        }
       };
 
       const replyError = (
@@ -183,6 +201,9 @@ export function registerChatHandlers(options: {
       socket.on('chat:stop', async (payload, ack) => {
         const traceId = crypto.randomUUID();
         try {
+          if (!isPayloadWithinLimit(payload)) {
+            throw new AppError({ code: 'PAYLOAD_TOO_LARGE', statusCode: 413 });
+          }
           await ensureActiveSession();
           const parsed = socketStopCommandSchema.safeParse(payload);
           if (!parsed.success) {

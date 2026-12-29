@@ -24,6 +24,7 @@ describe('loadConfig', () => {
         ...baseEnv,
         NODE_ENV: 'production',
         APP_ORIGIN: 'https://kairo.example.com',
+        WEBAUTHN_ORIGIN: 'https://kairo.example.com',
         AI_PROVIDER: 'demo',
       }),
     ).toThrow(/requires AI_PROVIDER=gemini/);

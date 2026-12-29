@@ -7,16 +7,36 @@ import remarkGfm from 'remark-gfm';
 import { useToast } from '@/components/ui/Toast';
 import { copyTextToClipboard } from '@/utils/format';
 
-function isSafeHref(href: string | undefined): boolean {
+export function isSafeHref(href: string | undefined): boolean {
   if (!href) return false;
   try {
-    const parsed = new URL(href, 'https://kairo.invalid');
+    const parsed = new URL(href);
     return (
-      parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:'
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      !parsed.username &&
+      !parsed.password
     );
   } catch {
     return false;
   }
+}
+
+/**
+ * Allowlists only `<span class="hljs-...">` and `</span>` tags produced by highlight.js.
+ * Any other tag or attribute is stripped/escaped as defense-in-depth.
+ */
+export function sanitizeHljsHtml(rawHtml: string): string {
+  return rawHtml
+    .replace(/<(?!\/?span(?:\s|>))/gi, '&lt;')
+    .replace(/<span\b([^>]*)>/gi, (_match, attrs: string) => {
+      const classMatch = /class="([a-zA-Z0-9_\-\s]+)"/.exec(attrs);
+      if (!classMatch) return '<span>';
+      const safeClasses = classMatch[1]!
+        .split(/\s+/)
+        .filter((c) => /^hljs-[a-zA-Z0-9_-]+$/.test(c))
+        .join(' ');
+      return safeClasses ? `<span class="${safeClasses}">` : '<span>';
+    });
 }
 
 function CodeBlock({
@@ -46,7 +66,7 @@ function CodeBlock({
           language && hljs.getLanguage(language)
             ? hljs.highlight(code, { language, ignoreIllegals: true })
             : hljs.highlightAuto(code);
-        setHighlightedHtml(result.value);
+        setHighlightedHtml(sanitizeHljsHtml(result.value));
       })
       .catch(() => {
         if (!cancelled) setHighlightedHtml(null);

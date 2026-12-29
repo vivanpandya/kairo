@@ -24,4 +24,4 @@ The backend wraps `@google/genai` behind a small `AiProvider` interface so produ
 
 ## 6. Local Argon2id + MongoDB-backed JWT sessions
 
-Passwords are hashed with Argon2id (12–128 char passphrases preserved verbatim). Sessions are stored in MongoDB with a TTL index and referenced by a bounded 12-hour JWT inside a host-only `HttpOnly` cookie, allowing immediate server-side revocation on logout and per-request validity checks without refresh-token complexity.
+Passwords are hashed with Argon2id (15–128 code points for new accounts, spaces preserved, existing login lengths supported). Sessions are stored in MongoDB with a TTL index and referenced by a bounded 12-hour JWT inside a host-only `HttpOnly` cookie, allowing immediate server-side revocation on logout and per-request validity checks without refresh-token complexity.

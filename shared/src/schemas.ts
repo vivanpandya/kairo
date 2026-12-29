@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ANALYTICS_DAYS_OPTIONS, CHAT_MODES, LIMITS, RATING_VALUES, THEMES } from './constants.js';
+import { isCommonPassword } from './security.js';
 
 export function countCodePoints(text: string): number {
   let count = 0;
@@ -63,8 +64,37 @@ export const displayNameSchema = z
 // Passphrases are intentionally NOT trimmed or truncated.
 export const passwordSchema = z
   .string()
-  .min(LIMITS.PASSWORD_MIN, `Password must be at least ${LIMITS.PASSWORD_MIN} characters.`)
-  .max(LIMITS.PASSWORD_MAX, `Password must be at most ${LIMITS.PASSWORD_MAX} characters.`);
+  .refine(
+    (value) => countCodePoints(value) >= LIMITS.PASSWORD_MIN,
+    `Password must be at least ${LIMITS.PASSWORD_MIN} characters.`,
+  )
+  .refine(
+    (value) => countCodePoints(value) <= LIMITS.PASSWORD_MAX,
+    `Password must be at most ${LIMITS.PASSWORD_MAX} characters.`,
+  )
+  .refine((value) => value.trim().length > 0, 'Choose a passphrase that is more than whitespace.')
+  .refine(
+    (value) => !isCommonPassword(value),
+    'Choose a less common passphrase that is harder to guess.',
+  );
+
+export const tokenSchema = z
+  .string()
+  .min(32, 'Token is invalid.')
+  .max(256, 'Token is invalid.')
+  .regex(/^[A-Za-z0-9_-]+$/, 'Token is invalid.');
+
+export const handleSchema = z.string().uuid('Must be a valid handle.');
+
+export const passkeyLabelSchema = z
+  .string()
+  .transform((value) => value.trim())
+  .pipe(z.string().min(1, 'Label is required.').max(64, 'Label must be at most 64 characters.'));
+
+export const recoveryCodeInputSchema = z
+  .string()
+  .transform((value) => value.trim().toUpperCase())
+  .pipe(z.string().regex(/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/, 'Enter a valid recovery code.'));
 
 export const assistantNameSchema = z
   .string()
@@ -107,10 +137,78 @@ export const registerRequestSchema = z
   })
   .strict();
 
+export const verifiedRegisterRequestSchema = z
+  .object({
+    displayName: displayNameSchema,
+    email: emailSchema,
+  })
+  .strict();
+
+export const verifyEmailRequestSchema = z
+  .object({
+    token: tokenSchema,
+    password: passwordSchema,
+  })
+  .strict();
+
+export const emailOnlyRequestSchema = z
+  .object({
+    email: emailSchema,
+  })
+  .strict();
+
+export const resetPasswordRequestSchema = z
+  .object({
+    token: tokenSchema,
+    password: passwordSchema,
+  })
+  .strict();
+
+export const changePasswordRequestSchema = z
+  .object({
+    currentPassword: z
+      .string()
+      .min(1, 'Current password is required.')
+      .refine((value) => countCodePoints(value) <= LIMITS.PASSWORD_MAX, 'Password is too long.'),
+    newPassword: passwordSchema,
+  })
+  .strict();
+
+export const passkeyRegistrationOptionsSchema = z
+  .object({
+    label: passkeyLabelSchema.default('Passkey'),
+  })
+  .strict();
+
+export const passkeyRegistrationVerifySchema = z
+  .object({
+    challengeId: uuidSchema,
+    label: passkeyLabelSchema.default('Passkey'),
+    response: z.record(z.unknown()),
+  })
+  .strict();
+
+export const passkeyLoginVerifySchema = z
+  .object({
+    challengeId: uuidSchema,
+    response: z.record(z.unknown()),
+  })
+  .strict();
+
+export const recoveryCodeVerifySchema = z
+  .object({
+    challengeId: uuidSchema,
+    code: recoveryCodeInputSchema,
+  })
+  .strict();
+
 export const loginRequestSchema = z
   .object({
     email: emailSchema,
-    password: z.string().min(1, 'Password is required.').max(LIMITS.PASSWORD_MAX),
+    password: z
+      .string()
+      .min(1, 'Password is required.')
+      .refine((value) => countCodePoints(value) <= LIMITS.PASSWORD_MAX, 'Password is too long.'),
   })
   .strict();
 

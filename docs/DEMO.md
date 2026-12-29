@@ -11,7 +11,7 @@
 
 ## Walkthrough (5 Minutes)
 
-1. **Register & Auth Cookie (0:30)** — Create a synthetic account (e.g. `Aarav`, `demo-student@example.com`, 12+ char passphrase). Mention passwords use Argon2id and sessions live in MongoDB behind an HttpOnly cookie.
+1. **Register & Auth Cookie (0:30)** — Create a synthetic account (e.g. `Aarav`, `demo-student@example.com`, 15+ character passphrase). Mention passwords use Argon2id and sessions live in MongoDB behind an HttpOnly cookie.
 2. **New Chat & Starters (0:30)** — Point out the Kairo folded-ribbon halo mark and **Demo mode · simulated replies** badge. Click _Explain a concept_ to fill the composer without auto-sending.
 3. **First Turn & Streaming (0:45)** — Send `"Explain a stack using three books"`. Watch tokens stream live via Socket.IO with the halo glint active.
 4. **Multi-Turn Context (0:30)** — Follow up with `"Now show it in TypeScript"`. Highlight the syntax-highlighted code block and Copy button.

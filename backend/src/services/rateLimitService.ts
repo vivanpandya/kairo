@@ -253,6 +253,13 @@ export class RateLimitService {
     ttlSeconds = 30,
   ): Promise<{ ticket: string; expiresAt: Date }> {
     this.ensureReady();
+    const counter = await this.incrementWithTtl(
+      this.redis.key('rl', 'socket-ticket', payload.userId),
+      60,
+    );
+    if (counter.count > 30) {
+      throw new AppError({ code: 'RATE_LIMITED', statusCode: 429, retryAfterSeconds: counter.ttl });
+    }
     const ticket = crypto.randomBytes(32).toString('base64url');
     const digest = sha256Hex(ticket);
     const key = this.redis.key('ticket', 'ws', digest);
@@ -279,6 +286,113 @@ export class RateLimitService {
         return null;
       }
       return { userId: parsed.userId, sessionId: parsed.sessionId };
+    } catch {
+      return null;
+    }
+  }
+
+  async checkActionLimit(
+    scope: 'register' | 'verify' | 'forgot' | 'reset' | 'mfa' | 'recovery',
+    ip: string,
+    accountKey?: string,
+    maxPerWindow = 10,
+    windowSeconds = 900,
+  ): Promise<void> {
+    const ipKey = this.redis.key('rl', scope, 'ip', sha256Hex(ip));
+    const ipRes = await this.incrementWithTtl(ipKey, windowSeconds);
+    if (ipRes.count > maxPerWindow) {
+      throw new AppError({
+        code: 'RATE_LIMITED',
+        statusCode: 429,
+        retryAfterSeconds: ipRes.ttl,
+      });
+    }
+    if (accountKey) {
+      const acctKey = this.redis.key('rl', scope, 'acct', sha256Hex(accountKey));
+      const acctRes = await this.incrementWithTtl(acctKey, windowSeconds);
+      if (acctRes.count > maxPerWindow) {
+        throw new AppError({
+          code: 'RATE_LIMITED',
+          statusCode: 429,
+          retryAfterSeconds: acctRes.ttl,
+        });
+      }
+    }
+  }
+
+  async storeWebAuthnChallenge(
+    payload: {
+      purpose: 'register' | 'login';
+      userId: string;
+      challenge: string;
+      label?: string;
+    },
+    ttlSeconds = 300,
+  ): Promise<{ challengeId: string; expiresAt: Date }> {
+    this.ensureReady();
+    const challengeId = crypto.randomUUID();
+    const key = this.redis.key('mfa', 'challenge', challengeId);
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+    await this.redis.client.set(key, JSON.stringify(payload), { EX: ttlSeconds });
+    return { challengeId, expiresAt };
+  }
+
+  async peekWebAuthnChallenge(challengeId: string): Promise<{
+    purpose: 'register' | 'login';
+    userId: string;
+    challenge: string;
+    label?: string;
+  } | null> {
+    if (!challengeId) return null;
+    this.ensureReady();
+    const raw = await this.redis.client.get(this.redis.key('mfa', 'challenge', challengeId));
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as {
+        purpose: 'register' | 'login';
+        userId: string;
+        challenge: string;
+        label?: string;
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async consumeWebAuthnChallenge(challengeId: string): Promise<{
+    purpose: 'register' | 'login';
+    userId: string;
+    challenge: string;
+    label?: string;
+  } | null> {
+    if (!challengeId) return null;
+    this.ensureReady();
+    const key = this.redis.key('mfa', 'challenge', challengeId);
+    const raw = (await this.redis.client.eval(GET_AND_DEL_LUA, {
+      keys: [key],
+      arguments: [],
+    })) as string | null;
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as {
+        purpose?: unknown;
+        userId?: unknown;
+        challenge?: unknown;
+        label?: unknown;
+      };
+      if (
+        (parsed.purpose !== 'register' && parsed.purpose !== 'login') ||
+        typeof parsed.userId !== 'string' ||
+        typeof parsed.challenge !== 'string'
+      ) {
+        return null;
+      }
+      return {
+        purpose: parsed.purpose,
+        userId: parsed.userId,
+        challenge: parsed.challenge,
+        label: typeof parsed.label === 'string' ? parsed.label : undefined,
+      };
     } catch {
       return null;
     }
