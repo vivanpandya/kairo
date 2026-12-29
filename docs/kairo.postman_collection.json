@@ -1,0 +1,144 @@
+{
+  "info": {
+    "name": "Kairo API v1",
+    "description": "Runnable HTTP collection for Kairo real-time Gemini chat API. Use a Cookie Jar and configure variables below.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000/api/v1" },
+    { "key": "appOrigin", "value": "http://localhost:3000" },
+    { "key": "email", "value": "demo@example.com" },
+    { "key": "password", "value": "change-me-12-chars-min" },
+    { "key": "conversationId", "value": "" },
+    { "key": "turnId", "value": "" },
+    { "key": "requestId", "value": "78f3a7c8-12a8-4698-aae6-4e28a336f69c" }
+  ],
+  "item": [
+    {
+      "name": "Health Live",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health/live"
+      }
+    },
+    {
+      "name": "Health Ready",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health/ready"
+      }
+    },
+    {
+      "name": "Register",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Origin", "value": "{{appOrigin}}" },
+          { "key": "X-Kairo-Client", "value": "web" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"displayName\": \"Demo Student\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/register"
+      }
+    },
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Origin", "value": "{{appOrigin}}" },
+          { "key": "X-Kairo-Client", "value": "web" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+        },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "Get Current Session",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/auth/me"
+      }
+    },
+    {
+      "name": "Create Conversation",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Origin", "value": "{{appOrigin}}" },
+          { "key": "X-Kairo-Client", "value": "web" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"clientCreateId\": \"{{$guid}}\",\n  \"mode\": \"professional\",\n  \"title\": \"Postman test chat\"\n}"
+        },
+        "url": "{{baseUrl}}/conversations"
+      }
+    },
+    {
+      "name": "Send Turn (202 Accepted)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Origin", "value": "{{appOrigin}}" },
+          { "key": "X-Kairo-Client", "value": "web" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"requestId\": \"{{requestId}}\",\n  \"text\": \"Explain a stack using three books.\"\n}"
+        },
+        "url": "{{baseUrl}}/conversations/{{conversationId}}/turns"
+      }
+    },
+    {
+      "name": "Poll Turn Status",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/conversations/{{conversationId}}/turns/{{turnId}}"
+      }
+    },
+    {
+      "name": "Rate Completed Turn",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Origin", "value": "{{appOrigin}}" },
+          { "key": "X-Kairo-Client", "value": "web" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"rating\": \"up\"\n}"
+        },
+        "url": "{{baseUrl}}/conversations/{{conversationId}}/turns/{{turnId}}/rating"
+      }
+    },
+    {
+      "name": "Admin Analytics (7 days)",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/admin/analytics?days=7"
+      }
+    },
+    {
+      "name": "Logout",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Origin", "value": "{{appOrigin}}" },
+          { "key": "X-Kairo-Client", "value": "web" }
+        ],
+        "url": "{{baseUrl}}/auth/logout"
+      }
+    }
+  ]
+}

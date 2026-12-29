@@ -1,0 +1,98 @@
+name: kairo-dev
+
+services:
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:27017:27017'
+    volumes:
+      - kairo_dev_mongo:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.adminCommand("ping").ok']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes', '--save', '']
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - kairo_dev_redis:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  backend:
+    profiles: ['app']
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      APP_ORIGIN: http://localhost:3000
+      MONGODB_URI: mongodb://mongo:27017/kairo_dev
+      REDIS_URL: redis://redis:6379
+      REDIS_PREFIX: kairo:dev
+      JWT_SECRET: ${JWT_SECRET:-dev-compose-jwt-secret-change-me-32chars}
+      SESSION_TTL_HOURS: 12
+      AI_PROVIDER: ${AI_PROVIDER:-demo}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      AI_USER_RPM: 5
+      AI_PROJECT_RPM: 5
+      AI_PROJECT_DAILY_CAP: 20
+      AI_MAX_CONCURRENT: 2
+      AI_MAX_OUTPUT_TOKENS: 1024
+      AI_FIRST_TEXT_TIMEOUT_MS: 20000
+      AI_DEADLINE_MS: 90000
+      LOG_LEVEL: info
+    ports:
+      - '127.0.0.1:4000:4000'
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4000/api/v1/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  frontend:
+    profiles: ['app']
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        BACKEND_ORIGIN: http://backend:4000
+        NEXT_PUBLIC_SOCKET_ORIGIN: http://localhost:4000
+    restart: unless-stopped
+    environment:
+      BACKEND_ORIGIN: http://backend:4000
+      NEXT_PUBLIC_SOCKET_ORIGIN: http://localhost:4000
+      PORT: 3000
+    ports:
+      - '127.0.0.1:3000:3000'
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  kairo_dev_mongo:
+  kairo_dev_redis:

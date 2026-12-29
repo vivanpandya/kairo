@@ -1,0 +1,388 @@
+@import 'tailwindcss';
+
+:root {
+  --canvas: #090b12;
+  --panel: #10131e;
+  --surface-raised: #181c2b;
+  --surface-hover: #1f2538;
+  --surface-user-bubble: #232842;
+  --border-subtle: rgba(183, 170, 255, 0.14);
+  --border-strong: rgba(183, 170, 255, 0.28);
+  --text-main: #f4f5fc;
+  --text-secondary: #aeb5ca;
+  --text-muted: #939bb5;
+  --accent: #b7aaff;
+  --accent-ink: #111026;
+  --accent-soft: rgba(183, 170, 255, 0.14);
+  --accent-hover: #cbc2ff;
+  --halo-highlight: #61e4d1;
+  --halo-violet: #8b7bff;
+  --halo-deep: #563ac0;
+  --halo-glow: rgba(139, 123, 255, 0.24);
+  --danger: #ff7b89;
+  --danger-bg: rgba(255, 123, 137, 0.14);
+  --warning: #f5c06b;
+  --warning-bg: rgba(245, 192, 107, 0.14);
+  --success: #61e4d1;
+  --success-bg: rgba(97, 228, 209, 0.12);
+  --code-bg: #0c0f18;
+  --code-header: #131726;
+  --scrollbar-thumb: rgba(174, 181, 202, 0.28);
+  --scrollbar-track: transparent;
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --canvas: #f6f7fb;
+  --panel: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-hover: #eef0f7;
+  --surface-user-bubble: #ece8ff;
+  --border-subtle: rgba(22, 25, 37, 0.1);
+  --border-strong: rgba(89, 64, 198, 0.34);
+  --text-main: #161925;
+  --text-secondary: #515a70;
+  --text-muted: #566075;
+  --accent: #5940c6;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(89, 64, 198, 0.1);
+  --accent-hover: #4932ad;
+  --halo-highlight: #087d75;
+  --halo-violet: #5940c6;
+  --halo-deep: #432ca6;
+  --halo-glow: rgba(89, 64, 198, 0.16);
+  --danger: #b4233b;
+  --danger-bg: rgba(180, 35, 59, 0.1);
+  --warning: #925600;
+  --warning-bg: rgba(146, 86, 0, 0.1);
+  --success: #087d75;
+  --success-bg: rgba(8, 125, 117, 0.1);
+  --code-bg: #111521;
+  --code-header: #191e2e;
+  --scrollbar-thumb: rgba(81, 90, 112, 0.28);
+  --scrollbar-track: transparent;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-theme='system'] {
+    --canvas: #f6f7fb;
+    --panel: #ffffff;
+    --surface-raised: #ffffff;
+    --surface-hover: #eef0f7;
+    --surface-user-bubble: #ece8ff;
+    --border-subtle: rgba(22, 25, 37, 0.1);
+    --border-strong: rgba(89, 64, 198, 0.34);
+    --text-main: #161925;
+    --text-secondary: #515a70;
+    --text-muted: #566075;
+    --accent: #5940c6;
+    --accent-ink: #ffffff;
+    --accent-soft: rgba(89, 64, 198, 0.1);
+    --accent-hover: #4932ad;
+    --halo-highlight: #087d75;
+    --halo-violet: #5940c6;
+    --halo-deep: #432ca6;
+    --halo-glow: rgba(89, 64, 198, 0.16);
+    --danger: #b4233b;
+    --danger-bg: rgba(180, 35, 59, 0.1);
+    --warning: #925600;
+    --warning-bg: rgba(146, 86, 0, 0.1);
+    --success: #087d75;
+    --success-bg: rgba(8, 125, 117, 0.1);
+    --code-bg: #111521;
+    --code-header: #191e2e;
+    --scrollbar-thumb: rgba(81, 90, 112, 0.28);
+    --scrollbar-track: transparent;
+    color-scheme: light;
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-hover: var(--surface-hover);
+  --color-text-main: var(--text-main);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-halo-highlight: var(--halo-highlight);
+  --font-sans: 'Geist Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--canvas);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+
+.app-viewport {
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* Visible accessible focus rings */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Subtle themed scrollbars */
+.kairo-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  .kairo-scroll {
+    scrollbar-width: auto;
+  }
+  .kairo-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .kairo-scroll::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+  .kairo-scroll::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+/* Folded ribbon halo animations */
+@keyframes kairo-halo-drift {
+  0%,
+  100% {
+    transform: rotate(-3deg) scale(1);
+  }
+  50% {
+    transform: rotate(3deg) scale(1.025);
+  }
+}
+
+@keyframes kairo-halo-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes kairo-ribbon-glint {
+  0% {
+    stroke-dashoffset: 160;
+  }
+  100% {
+    stroke-dashoffset: -160;
+  }
+}
+
+@keyframes kairo-message-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.kairo-halo-idle {
+  animation: kairo-halo-drift 10s ease-in-out infinite;
+}
+
+.kairo-halo-waiting {
+  animation: kairo-halo-pulse 1.5s ease-in-out infinite;
+}
+
+.kairo-halo-glint {
+  stroke-dasharray: 28 132;
+  animation: kairo-ribbon-glint 1.8s linear infinite;
+}
+
+.kairo-message-enter {
+  animation: kairo-message-rise 180ms ease-out both;
+}
+
+/* Stop decorative animations under reduced motion or user toggle */
+@media (prefers-reduced-motion: reduce) {
+  .kairo-halo-idle,
+  .kairo-halo-waiting,
+  .kairo-halo-glint,
+  .kairo-message-enter {
+    animation: none !important;
+  }
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
+:root[data-reduce-motion='true'] .kairo-halo-idle,
+:root[data-reduce-motion='true'] .kairo-halo-waiting,
+:root[data-reduce-motion='true'] .kairo-halo-glint,
+:root[data-reduce-motion='true'] .kairo-message-enter {
+  animation: none !important;
+}
+
+/* Markdown reading surface */
+.kairo-prose {
+  font-size: 1rem;
+  line-height: 1.65;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.kairo-prose > * + * {
+  margin-top: 0.85em;
+}
+
+.kairo-prose h1,
+.kairo-prose h2,
+.kairo-prose h3 {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  margin-top: 1.25em;
+}
+
+.kairo-prose h1 {
+  font-size: 1.45rem;
+}
+.kairo-prose h2 {
+  font-size: 1.25rem;
+}
+.kairo-prose h3 {
+  font-size: 1.1rem;
+}
+
+.kairo-prose ul,
+.kairo-prose ol {
+  padding-left: 1.4rem;
+}
+
+.kairo-prose ul {
+  list-style-type: disc;
+}
+.kairo-prose ol {
+  list-style-type: decimal;
+}
+
+.kairo-prose li + li {
+  margin-top: 0.35em;
+}
+
+.kairo-prose blockquote {
+  border-left: 2px solid var(--accent);
+  padding-left: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.kairo-prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.kairo-prose :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--accent-soft);
+  border-radius: 6px;
+  padding: 0.12em 0.38em;
+}
+
+.kairo-prose table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.92rem;
+}
+
+.kairo-prose th,
+.kairo-prose td {
+  border: 1px solid var(--border-subtle);
+  padding: 0.5rem 0.7rem;
+  text-align: left;
+}
+
+.kairo-prose th {
+  background: var(--panel);
+  font-weight: 600;
+}
+
+/* Highlight.js dark theme scoped cleanly for code blocks */
+.kairo-code {
+  color-scheme: dark;
+  color: #e6e9f2;
+  background: var(--code-bg);
+}
+
+.kairo-code .hljs-keyword,
+.kairo-code .hljs-selector-tag,
+.kairo-code .hljs-title.function_ {
+  color: #b7aaff;
+}
+.kairo-code .hljs-string,
+.kairo-code .hljs-attr {
+  color: #61e4d1;
+}
+.kairo-code .hljs-number,
+.kairo-code .hljs-literal,
+.kairo-code .hljs-boolean {
+  color: #f5c06b;
+}
+.kairo-code .hljs-comment {
+  color: #7e87a3;
+  font-style: italic;
+}
+.kairo-code .hljs-type,
+.kairo-code .hljs-title.class_ {
+  color: #8cc8ff;
+}
+
+/* Mobile drawer native dialog */
+dialog.kairo-drawer-dialog {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-width: none;
+  max-height: none;
+  width: 100dvw;
+  height: 100dvh;
+  background: transparent;
+  overflow: visible;
+}
+
+dialog.kairo-drawer-dialog::backdrop {
+  background: rgba(5, 7, 14, 0.62);
+  backdrop-filter: blur(2px);
+}
+
+dialog.kairo-modal-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--text-main);
+  max-width: min(92vw, 440px);
+  width: 100%;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
+}
+
+dialog.kairo-modal-dialog::backdrop {
+  background: rgba(5, 7, 14, 0.62);
+  backdrop-filter: blur(2px);
+}

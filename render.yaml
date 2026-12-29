@@ -1,0 +1,49 @@
+services:
+  - type: web
+    name: kairo-api
+    runtime: docker
+    dockerContext: .
+    dockerfilePath: backend/Dockerfile
+    healthCheckPath: /api/v1/health/live
+    numInstances: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: TRUST_PROXY_HOPS
+        value: 1
+      - key: APP_ORIGIN
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: REDIS_PREFIX
+        value: kairo:prod
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SESSION_TTL_HOURS
+        value: 12
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: AI_USER_RPM
+        value: 5
+      - key: AI_PROJECT_RPM
+        value: 5
+      - key: AI_PROJECT_DAILY_CAP
+        value: 20
+      - key: AI_MAX_CONCURRENT
+        value: 2
+      - key: AI_MAX_OUTPUT_TOKENS
+        value: 1024
+      - key: AI_FIRST_TEXT_TIMEOUT_MS
+        value: 20000
+      - key: AI_DEADLINE_MS
+        value: 90000
+      - key: LOG_LEVEL
+        value: info
